@@ -38,12 +38,22 @@ function questions(){
  draft=structuredClone(s.profile||{days:[],sex:['M','F','X'].indexOf(s.sex),gear:0})
  step=0;ask()
 }
+function medida(raw,altura){
+ const str=raw.trim().replace(',','.')
+ if(!str)return ''
+ if(!/^\d+(?:\.\d+)?$/.test(str))return null
+ let n=Number(str)
+ if(altura&&n<=3)n=Number((n*100).toFixed(6))
+ if(n<(altura?30:1)||n>(altura?300:999))return null
+ return String(n)
+}
 function ask(){
  let [title,key,options,note]=qs[step],val=draft[key],last=step===qs.length-1
+ const decimal=(id,label,example)=>'<label>'+label+'<input name="'+id+'" type="text" inputmode="decimal" maxlength="10" placeholder="'+example+'" oninput="this.setCustomValidity(\'\')" value="'+esc(String(draft[id]??'').replace('.',','))+'"></label>'
  const field=(id,name,type='text',min=1,max=999)=>'<label>'+name+'<input name="'+id+'" type="'+type+'" maxlength="32" min="'+min+'" max="'+max+'" step="'+(id==='age'?1:0.1)+'" '+(id==='age'?'required':'')+' value="'+esc(draft[id])+'"></label>'
  $('app').innerHTML=`<section class="quiz"><div class="row"><small>MEU PERFIL · ${step+1-(step>6&&draft.place===1?1:0)} / ${qs.length-(draft.place===1?1:0)}</small><button type="button" onclick="render()">${s.profile?'Cancelar':'Pular por agora'}</button></div>
  <progress max="${qs.length}" value="${step+1}"></progress><h1>${title}</h1><p>${note||''}</p>
- <form id="answers">${key==='nome'?field('nome','Nome ou apelido (opcional)'):key==='med'?field('age','Idade em anos','number',1,120)+field('height','Altura em cm (opcional)','number',1,300)+field('weight','Peso em kg (opcional)','number'):options.map((o,i)=>`<label class="choice"><input name="pick" type="${key==='days'?'checkbox':'radio'}" value="${i}" ${(key==='days'?val.includes(i):val===i)?'checked':''}>${o}</label>`).join('')}
+ <form id="answers">${key==='nome'?field('nome','Nome ou apelido (opcional)'):key==='med'?field('age','Idade em anos','number',1,120)+decimal('height','Altura em metros ou cm (opcional)','Ex.: 1,87 ou 187')+decimal('weight','Peso em kg (opcional)','Ex.: 79,5'):options.map((o,i)=>`<label class="choice"><input name="pick" type="${key==='days'?'checkbox':'radio'}" value="${i}" ${(key==='days'?val.includes(i):val===i)?'checked':''}>${o}</label>`).join('')}
  <p id="notice" role="alert"></p><div class="row">${step?'<button type="button" id="back">Voltar</button>':''}<button class="on full">${last?'Ver meu plano':'Continuar →'}</button></div></form></section>`
  function read(){
  let f=new FormData($('answers'))
@@ -57,6 +67,13 @@ function ask(){
  $('answers').onsubmit=e=>{
  e.preventDefault()
  if(!read()){$('notice').textContent='Selecione uma opção para continuar.';return}
+ if(key==='med'){
+ for(const id of ['height','weight']){
+ const input=$('answers').elements[id],val=medida(input.value,id==='height')
+ if(val===null){input.setCustomValidity(id==='height'?'Informe a altura como 1,87 ou 187.':'Informe o peso em kg, por exemplo 79,5.');input.reportValidity();return}
+ draft[id]=val
+ }
+ }
  if(!last){step+=step===5&&draft.place===1?2:1;ask();return}
  if(draft.place===1)draft.gear=3;s.profile=draft;s.sex=['M','F','X'][draft.sex];s.m=draft.place===1?1:0
  render();scrollTo(0,0)
