@@ -27,7 +27,7 @@ const qs=[
 ['Qual é o seu objetivo?','goal',['Criar uma rotina','Ganhar força','Ganhar massa muscular','Melhorar o condicionamento','Emagrecer']],
 ['Qual é sua experiência?','level',['Iniciante','Voltando a treinar','Intermediário','Avançado']],
 ['Onde você vai treinar?','place',['Academia','Em casa','Ambos']],
-['O que está disponível na academia?','gear',['Máquina de supino e halteres','Só halteres','Só máquina de supino','Sem equipamentos'],'Em casa, a ficha usa apenas o peso do corpo.'],
+['O que você tem em casa?','homeGear',['Só o peso do corpo','Halteres (pesinhos)','Elásticos de resistência','Outros equipamentos'],'Se tiver pesinhos, escolha Halteres. Para elásticos e outros equipamentos, a ficha atual usa o peso do corpo.'],
 ['Em quais dias você pode treinar?','days',days,'Escolha um ou mais dias. A ficha reserva intervalos entre sessões.'],
 ['Quanto tempo por sessão?','time',['15 minutos','30 minutos','45 minutos','60 minutos ou mais']],
 ['O que você quer priorizar?','focus',['Corpo inteiro','Pernas e glúteos','Peito e braços']],
@@ -51,8 +51,8 @@ function ask(){
  let [title,key,options,note]=qs[step],val=draft[key],last=step===qs.length-1
  const decimal=(id,label,example)=>'<label>'+label+'<input name="'+id+'" type="text" inputmode="decimal" maxlength="10" placeholder="'+example+'" oninput="this.setCustomValidity(\'\')" value="'+esc(String(draft[id]??'').replace('.',','))+'"></label>'
  const field=(id,name,type='text',min=1,max=999)=>'<label>'+name+'<input name="'+id+'" type="'+type+'" maxlength="32" min="'+min+'" max="'+max+'" step="'+(id==='age'?1:0.1)+'" '+(id==='age'?'required':'')+' value="'+esc(draft[id])+'"></label>'
- $('app').innerHTML=`<section class="quiz"><div class="row"><small>MEU PERFIL · ${step+1-(step>6&&draft.place===1?1:0)} / ${qs.length-(draft.place===1?1:0)}</small><button type="button" onclick="render()">${s.profile?'Cancelar':'Pular por agora'}</button></div>
- <progress max="${qs.length}" value="${step+1}"></progress><h1>${title}</h1><p>${note||''}</p>
+ $('app').innerHTML=`<section class="quiz"><div class="row"><small>MEU PERFIL · ${step+1-(step>6&&draft.place===0?1:0)} / ${qs.length-(draft.place===0?1:0)}</small><button type="button" onclick="render()">${s.profile?'Cancelar':'Pular por agora'}</button></div>
+ <progress max="${qs.length-(draft.place===0?1:0)}" value="${step+1-(step>6&&draft.place===0?1:0)}"></progress><h1>${title}</h1><p>${note||''}</p>
  <form id="answers">${key==='nome'?field('nome','Nome ou apelido (opcional)'):key==='med'?field('age','Idade em anos','number',1,120)+decimal('height','Altura em metros ou cm (opcional)','Ex.: 1,87 ou 187')+decimal('weight','Peso em kg (opcional)','Ex.: 79,5'):options.map((o,i)=>`<label class="choice"><input name="pick" type="${key==='days'?'checkbox':'radio'}" value="${i}" ${(key==='days'?val.includes(i):val===i)?'checked':''}>${o}</label>`).join('')}
  <p id="notice" role="alert"></p><div class="row">${step?'<button type="button" id="back">Voltar</button>':''}<button class="on full">${last?'Ver meu plano':'Continuar →'}</button></div></form></section>`
  function read(){
@@ -63,7 +63,7 @@ function ask(){
  else draft.review=a[0]!==0
  return !!a.length
  }
- if(step)$('back').onclick=()=>{read();step-=step===7&&draft.place===1?2:1;ask()}
+ if(step)$('back').onclick=()=>{read();step-=step===7&&draft.place===0?2:1;ask()}
  $('answers').onsubmit=e=>{
  e.preventDefault()
  if(!read()){$('notice').textContent='Selecione uma opção para continuar.';return}
@@ -74,8 +74,8 @@ function ask(){
  draft[id]=val
  }
  }
- if(!last){step+=step===5&&draft.place===1?2:1;ask();return}
- if(draft.place===1)draft.gear=3;s.profile=draft;s.sex=['M','F','X'][draft.sex];s.m=draft.place===1?1:0
+ if(!last){step+=step===5&&draft.place===0?2:1;ask();return}
+ s.custom={};s.profile=draft;s.sex=['M','F','X'][draft.sex];s.m=draft.place===1?1:0
  render();scrollTo(0,0)
  }
  scrollTo(0,0)
@@ -96,12 +96,34 @@ const templates=[
 ]
 function program(m){
  let f=s.profile||{gear:0,focus:0,level:0,time:1,goal:0}
- let ids=templates[m?3:f.gear][s.variant||0].slice()
+ let ids=templates[m?(f.homeGear===1?1:3):0][s.variant||0].slice()
  if(f.focus===2)ids.unshift(ids.splice(ids.findIndex(x=>x===0||x===3),1)[0])
  if(f.focus===0&&s.variant===1)ids.unshift(ids.splice(1,1)[0])
  let sets=Math.min(f.level<2?2:3,f.time+1)
  if(f.time===0)ids=ids.slice(0,3)
+ ids=s.custom?.[slot(m)]?.slice()||ids
  return {ids,sets,reps:f.level<2?10:[10,8,10,12,10][f.goal]}
+}
+function slot(m){return m+'-'+(s.variant||0)}
+function currentIds(){return run()?(run().ids||plans[s.m]):program(s.m).ids}
+function swaps(j){
+ const ids=currentIds(),i=ids[j]
+ const pool=!s.m?[0,1,2,3,4,5,6,7,8]:s.profile?.homeGear===1?[1,2,3,4,5,6,7,8]:[3,4,5,8]
+ const group=[0,1,2,0,1,3,3,4,1]
+ return pool.filter(k=>!ids.includes(k)).map(k=>({k,same:group[k]===group[i]})).sort((a,b)=>Number(b.same)-Number(a.same))
+}
+function chooseSwap(j){
+ const i=currentIds()[j],list=swaps(j)
+ if(run()?.rows[j].some(x=>x.ok))return pop('Séries já registradas','<p>Para manter o registro correto, só é possível trocar antes de concluir a primeira série desse exercício.</p>')
+ pop('Trocar exercício','<p>Em vez de '+data[i][0]+', escolha uma opção para esta sessão. A carga será zerada.</p>'+list.map(({k,same})=>'<button class="full" onclick="replaceMove('+j+','+k+')">'+data[k][0]+'<br><small>'+(same?'Mesmo foco':'Outro foco')+' · '+data[k][1]+'</small></button>').join('')+'<p>Opções com outro foco trabalham músculos diferentes.</p>')
+}
+function replaceMove(j,k){
+ const r=run(),ids=currentIds().slice()
+ if(!swaps(j).some(v=>v.k===k)||r?.rows[j].some(x=>x.ok))return
+ ids[j]=k
+ if(r){r.ids=ids;r.rows[j].forEach(x=>x.k=0)}
+ else{ s.custom??={};s.custom[slot(s.m)]=ids }
+ $('modal').close();render()
 }
 function review(){return s.profile&&(s.profile.review||+s.profile.age<18)}
 function intro(){
@@ -118,7 +140,7 @@ function pop(title,body){$('modal').innerHTML='<div class="row"><b>'+title+'</b>
 function guide(i){let d=data[i];pop(d[0],'<ol>'+d.slice(3).map(x=>'<li>'+x+'</li>').join('')+'</ol><p>'+(i===4||i===5?'O vídeo usa halteres. Em casa, faça sem peso. ':'')+'Vídeo em inglês. Se sentir dor, pare. Se o aparelho for diferente, peça ajuda ao instrutor.</p><a target="_blank" rel="noopener noreferrer" href="https://www.mayoclinic.org/healthy-lifestyle/fitness/multimedia/'+d[2]+'">▶ Ver vídeo da Mayo Clinic ↗</a>');animateMove(i)}
 function historyView(){pop('Histórico',s.log.map(l=>'<details><summary>'+new Date(l.date).toLocaleString('pt-BR')+' · '+names[l.m]+(l.variant==null?'':' · Ficha '+(l.variant?'B':'A'))+'</summary>'+l.rows.map((rs,j)=>'<p>'+data[(l.ids||plans[l.m])[j]][0]+'<br>'+rs.filter(x=>x.ok).map(x=>x.n+' rep'+(x.k?' × '+x.k+' kg':'')).join(' · ')+'</p>').join('')+'</details>').join('')||'<p>Ao finalizar seu primeiro treino, as séries ficam salvas aqui neste navegador.</p>')}
 const run=()=>s.r[s.m]
-function start(){if(review())return;let {ids,sets,reps}=program(s.m);s.r[s.m]={ids,variant:s.variant||0,end:0,rows:ids.map(()=>Array.from({length:sets},()=>({n:reps,k:0,ok:false})))};render()}
+function start(){if(review())return;let {ids,sets,reps}=program(s.m);if(s.custom)delete s.custom[slot(s.m)];s.r[s.m]={ids,variant:s.variant||0,end:0,rows:ids.map(()=>Array.from({length:sets},()=>({n:reps,k:0,ok:false})))};render()}
 function toggle(j,h){let r=run(),x=r.rows[j][h];x.ok=!x.ok;r.end=x.ok?Date.now()+s.rest*1000:0;render()}
 function finish(){s.log.unshift({...run(),m:s.m,date:Date.now()});s.variant=1-(run().variant||0);s.r[s.m]=null;render();scrollTo(0,0);historyView()}
 function tick(){if(!run()||!$('clock'))return;let n=Math.ceil((run().end-Date.now())/1000);$('clock').innerHTML=n>0?'Descanso '+n+' s <button onclick="run().end=0;save();tick()">Pular</button>':'Intervalo'}
@@ -128,8 +150,8 @@ save();let m=s.m,r=run(),cfg=program(m),p=r&&!review()?(r.ids||plans[m]):cfg.ids
 document.body.className=m?'house':'';if(review()){r=null;total=p.length*cfg.sets}
 $('app').innerHTML=`${intro()}<nav>${names.map((n,i)=>`<button class="${i===m?'on':''}" onclick="s.m=${i};render()">${n}</button>`).join('')}</nav>
 ${r?'':`<nav aria-label="Ficha">${['A','B'].map((v,i)=>`<button aria-pressed="${(s.variant||0)===i}" class="${(s.variant||0)===i?'on':''}" onclick="s.variant=${i};render()">Ficha ${v}</button>`).join('')}</nav><p>As fichas se alternam após cada treino salvo. Você também pode escolher acima.</p>`}
-${r?`<aside class="row"><b>${count}/${total} séries</b><span id="clock"></span><select aria-label="Intervalo" onchange="s.rest=+this.value;save()">${[0,30,45,60,90,120].map(n=>'<option '+(s.rest===n?'selected':'')+' value="'+n+'">'+n+' s</option>').join('')}</select></aside><p>Edite as repetições e marque cada série com ✓. ${m?'':'Para halteres, informe o peso de cada um.'}</p>`:`<article><svg viewBox="0 0 300 210" fill="none" stroke="currentColor"><g opacity=".3">${Array.from({length:12},(_,i)=>'<circle cx="150" cy="105" r="'+(63+9*i)+'"/>').join('')}</g>${m?'<path stroke-width="13" stroke-linejoin="round" d="M65 101L150 30L235 101M86 84V177H214V84"/>':''}<g transform="translate(150 ${m?121:105}) rotate(${m?0:-32}) scale(${m?.52:1})" fill="currentColor"><rect x="-121" y="-9" width="242" height="18" rx="6"/>${[-1,1].map(a=>'<g transform="scale('+a+' 1)"><rect x="52" y="-66" width="29" height="132" rx="8"/><rect x="87" y="-46" width="21" height="92" rx="7"/></g>').join('')}</g></svg><div><small>FICHA ${s.variant?'B':'A'} / ${m?'CASA':'ACADEMIA'}</small><h1>Minha ficha</h1><p>${p.length} exercícios · ${total} séries<br>${p.some(x=>[1,2,6,7].includes(x))?(p.includes(0)?'Máquina e halteres':'Halteres'):p.includes(0)?'Máquina':'Sem equipamento'}</p>${review()?'':'<button class="on" onclick="start()">▶ Iniciar treino</button>'}</div></article>`}
-<h2>Exercícios</h2>${p.map((i,j)=>`<section><div class="row"><div><small>0${j+1} &nbsp; / &nbsp; ${data[i][1]}</small><br><b>${data[i][0]}</b>${r?'':`<p>${cfg.sets} ${cfg.sets===1?'série':'séries'} de ${cfg.reps} repetições</p>`}</div><button class="guide" onclick="guide(${i})">▶ Como fazer</button></div>${r?r.rows[j].map((x,h)=>`<div class="set"><p>${h+1}ª</p>${['n','k'].map(k=>[3,4,5,8].includes(i)&&k==='k'?'<span></span>':`<label>${k==='n'?'Repetições':'Carga (kg)'}<input type="number" min="${k==='n'?1:0}" step="${k==='n'?1:'any'}" value="${x[k]}" ${x.ok?'disabled':''} oninput="if(this.value&&this.validity.valid){run().rows[${j}][${h}].${k}=+this.value;save()}" onchange="this.value=run().rows[${j}][${h}].${k}"></label>`).join('')}<button aria-label="Série ${h+1}" aria-pressed="${x.ok}" class="${x.ok?'on':''}" onclick="toggle(${j},${h})">✓</button></div>`).join(''):''}</section>`).join('')}
+${r?`<aside class="row"><b>${count}/${total} séries</b><span id="clock"></span><select aria-label="Intervalo" onchange="s.rest=+this.value;save()">${[0,30,45,60,90,120].map(n=>'<option '+(s.rest===n?'selected':'')+' value="'+n+'">'+n+' s</option>').join('')}</select></aside><p>Edite as repetições e marque cada série com ✓. ${p.some(i=>[1,2,6,7].includes(i))?'Para halteres, informe o peso de cada um.':''}</p>`:`<article><svg viewBox="0 0 300 210" fill="none" stroke="currentColor"><g opacity=".3">${Array.from({length:12},(_,i)=>'<circle cx="150" cy="105" r="'+(63+9*i)+'"/>').join('')}</g>${m?'<path stroke-width="13" stroke-linejoin="round" d="M65 101L150 30L235 101M86 84V177H214V84"/>':''}<g transform="translate(150 ${m?121:105}) rotate(${m?0:-32}) scale(${m?.52:1})" fill="currentColor"><rect x="-121" y="-9" width="242" height="18" rx="6"/>${[-1,1].map(a=>'<g transform="scale('+a+' 1)"><rect x="52" y="-66" width="29" height="132" rx="8"/><rect x="87" y="-46" width="21" height="92" rx="7"/></g>').join('')}</g></svg><div><small>FICHA ${s.variant?'B':'A'} / ${m?'CASA':'ACADEMIA'}</small><h1>Minha ficha</h1><p>${p.length} exercícios · ${total} séries<br>${p.some(x=>[1,2,6,7].includes(x))?(p.includes(0)?'Máquina e halteres':'Halteres'):p.includes(0)?'Máquina':'Sem equipamento'}</p>${review()?'':'<button class="on" onclick="start()">▶ Iniciar treino</button>'}</div></article>`}
+<h2>Exercícios</h2>${p.map((i,j)=>`<section><div class="row"><div><small>0${j+1} &nbsp; / &nbsp; ${data[i][1]}</small><br><b>${data[i][0]}</b>${r?'':`<p>${cfg.sets} ${cfg.sets===1?'série':'séries'} de ${cfg.reps} repetições</p>`}</div><button class="guide" onclick="guide(${i})">▶ Como fazer</button></div>${review()?'':'<button class="full" onclick="chooseSwap('+j+')">⇄ Trocar exercício</button>'}${r?r.rows[j].map((x,h)=>`<div class="set"><p>${h+1}ª</p>${['n','k'].map(k=>[3,4,5,8].includes(i)&&k==='k'?'<span></span>':`<label>${k==='n'?'Repetições':'Carga (kg)'}<input type="number" min="${k==='n'?1:0}" step="${k==='n'?1:'any'}" value="${x[k]}" ${x.ok?'disabled':''} oninput="if(this.value&&this.validity.valid){run().rows[${j}][${h}].${k}=+this.value;save()}" onchange="this.value=run().rows[${j}][${h}].${k}"></label>`).join('')}<button aria-label="Série ${h+1}" aria-pressed="${x.ok}" class="${x.ok?'on':''}" onclick="toggle(${j},${h})">✓</button></div>`).join(''):''}</section>`).join('')}
 ${r?`<button class="full on" ${count?'':'disabled'} onclick="if(${count===total}||confirm('Salvar apenas as séries marcadas?'))finish()">Finalizar treino · ${count}/${total}</button><button class="full" onclick="if(confirm('Descartar esta sessão?')){s.r[s.m]=null;render()}">Descartar sessão</button>`:''}<p>Fichas de exemplo do Treino Easy para adultos, sem revisão individual. A biblioteca é limitada, especialmente para costas sem equipamento. A duração é aproximada. Ajuste as séries e repetições com um profissional. Dados salvos neste navegador.</p><details><summary>Biblioteca e fontes</summary><p>As fichas são próprias. Consulte as demonstrações da Mayo Clinic em cada exercício e as <a style="display:inline;background:none;color:var(--a);padding:0" href="https://acsm.org/resistance-training-guidelines-update-2026/" target="_blank" rel="noopener">diretrizes gerais do ACSM</a>.</p>${data.map((x,i)=>`<button class="full" onclick="guide(${i})">${x[0]} ↗</button>`).join('')}</details>`
 tick()}
 if(s.profile||s.r.some(Boolean))render();else questions()
