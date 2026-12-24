@@ -28,7 +28,7 @@ const qs=[
 ['Qual é sua experiência?','level',['Iniciante','Voltando a treinar','Intermediário','Avançado']],
 ['Onde você vai treinar?','place',['Academia','Em casa','Ambos']],
 ['O que você tem em casa?','homeGear',['Só o peso do corpo','Halteres (pesinhos)','Elásticos de resistência','Outros equipamentos'],'Se tiver pesinhos, escolha Halteres. Para elásticos e outros equipamentos, a ficha atual usa o peso do corpo.'],
-['Em quais dias você pode treinar?','days',days,'Escolha um ou mais dias. A ficha reserva intervalos entre sessões.'],
+['Em quais dias você pode treinar?','days',days,'Marque os dias disponíveis. A sequência avança somente quando você salva um treino.'],
 ['Quanto tempo por sessão?','time',['15 minutos','30 minutos','45 minutos','60 minutos ou mais']],
 ['O que você quer priorizar?','focus',['Corpo inteiro','Pernas e glúteos','Peito e braços']],
 ['Alguma condição pede atenção?','risk',['Nenhuma conhecida','Dor ou lesão','Condição cardíaca ou outra restrição','Gestação ou pós-parto','Não tenho certeza'],'Se houver restrição ou dúvida, consulte um profissional antes de iniciar. Não salvamos o motivo.']
@@ -80,19 +80,28 @@ function ask(){
  }
  scrollTo(0,0)
 }
-function calendar(f){
- let result=[]
- for(let mask=1;mask<128;mask++){
- let chosen=f.days.filter(i=>mask&(1<<i))
- if(chosen.length<=3&&chosen.length>result.length&&!chosen.some(i=>chosen.includes((i+1)%7)))result=chosen
- }
- return result
+function calendar(f,now=new Date()){
+ const today=(now.getDay()+6)%7
+ let next=s.variant||0
+ return days.map((day,i)=>{
+ const date=new Date(now);date.setDate(now.getDate()+i-today)
+ const done=s.log.filter(l=>new Date(l.date).toDateString()===date.toDateString())
+ if(done.length)return done.map(l=>(cycle[l.variant]||'')+' ✓').join(' ')
+ if(!f.days.includes(i)||i<today)return '–'
+ return cycle[next++%3]
+ })
+}
+const cycle=['A','B','C']
+if(!s.autoABC){
+ const last=s.log.find(x=>x.variant!=null)
+ s.variant=s.r.find(x=>x?.variant!=null)?.variant??(last?(last.variant+1)%3:0)
+ s.autoABC=true
 }
 const templates=[
- [[1,0,7,2],[8,7,0,6]],
- [[1,3,7,2],[8,7,3,6]],
- [[4,0,5],[8,0,5]],
- [[4,3,5],[8,3,5]]
+ [[1,0,7,2],[8,7,0,6],[4,3,2,6]],
+ [[1,3,7,2],[8,7,3,6],[4,3,2,6]],
+ [[4,0,5],[8,0,5],[4,0,8]],
+ [[4,3,5],[8,3,5],[4,3,8]]
 ]
 function program(m){
  let f=s.profile||{gear:0,focus:0,level:0,time:1,goal:0}
@@ -129,32 +138,34 @@ function review(){return s.profile&&(s.profile.review||+s.profile.age<18)}
 function intro(){
  let f=s.profile
  if(!f)return '<button class="on full" onclick="questions()">Montar minha ficha →</button>'
- let week=calendar(f),today=(new Date().getDay()+6)%7
+ let today=(new Date().getDay()+6)%7,week=calendar(f)
  return `<div class="row"><b>Olá${f.nome?', '+esc(f.nome):''}!</b><button onclick="questions()">Editar perfil</button></div>
  <p>${qs[3][2][f.goal]} · ${qs[4][2][f.level]} · ${qs[8][2][f.time]}</p>
- ${review()?'<section><b>Avaliação antes do treino</b><p>Seu perfil precisa de orientação individual. Consulte um profissional de saúde ou de educação física antes de iniciar. Você pode consultar os exercícios abaixo.</p></section>':`<div class="week">${days.map((day,i)=>'<span class="'+(week.includes(i)?'on':'')+'">'+day+(i===today?' •':'')+'</span>').join('')}</div><p>Hoje é dia de ${week.includes(today)?'treino':'descanso'}. Dias destacados são sessões sugeridas, com pelo menos um dia de intervalo. ${f.place===2?'Escolha um local por sessão.':''}</p>`}`
+ ${review()?'<section><b>Avaliação antes do treino</b><p>Seu perfil precisa de orientação individual. Consulte um profissional de saúde ou de educação física antes de iniciar. Você pode consultar os exercícios abaixo.</p></section>':`<div class="week">${days.map((day,i)=>'<span class="'+(f.days.includes(i)?'on':'')+'">'+day+(i===today?' •':'')+'<br>'+week[i]+'</span>').join('')}</div><p>Dias escolhidos · ✓ Treino salvo. A previsão muda se você faltar. ${f.place===2?'Escolha um local por sessão.':''}</p>`}`
 }
 
 function save(){try{localStorage.pulsoV1=JSON.stringify(s)}catch{$('warn').textContent='Armazenamento indisponível. Os registros podem ser perdidos.'}}
 function pop(title,body){$('modal').innerHTML='<div class="row"><b>'+title+'</b><button aria-label="Fechar" onclick="$(\'modal\').close()">✕</button></div>'+body;$('modal').showModal()}
 function guide(i){let d=data[i];pop(d[0],'<ol>'+d.slice(3).map(x=>'<li>'+x+'</li>').join('')+'</ol><p>'+(i===4||i===5?'O vídeo usa halteres. Em casa, faça sem peso. ':'')+'Vídeo em inglês. Se sentir dor, pare. Se o aparelho for diferente, peça ajuda ao instrutor.</p><a target="_blank" rel="noopener noreferrer" href="https://www.mayoclinic.org/healthy-lifestyle/fitness/multimedia/'+d[2]+'">▶ Ver vídeo da Mayo Clinic ↗</a>');animateMove(i)}
-function historyView(){pop('Histórico',s.log.map(l=>'<details><summary>'+new Date(l.date).toLocaleString('pt-BR')+' · '+names[l.m]+(l.variant==null?'':' · Ficha '+(l.variant?'B':'A'))+'</summary>'+l.rows.map((rs,j)=>'<p>'+data[(l.ids||plans[l.m])[j]][0]+'<br>'+rs.filter(x=>x.ok).map(x=>x.n+' rep'+(x.k?' × '+x.k+' kg':'')).join(' · ')+'</p>').join('')+'</details>').join('')||'<p>Ao finalizar seu primeiro treino, as séries ficam salvas aqui neste navegador.</p>')}
+function historyView(){pop('Histórico',s.log.map(l=>'<details><summary>'+new Date(l.date).toLocaleString('pt-BR')+' · '+names[l.m]+(l.variant==null?'':' · Ficha '+cycle[l.variant])+'</summary>'+l.rows.map((rs,j)=>'<p>'+data[(l.ids||plans[l.m])[j]][0]+'<br>'+rs.filter(x=>x.ok).map(x=>x.n+' rep'+(x.k?' × '+x.k+' kg':'')).join(' · ')+'</p>').join('')+'</details>').join('')||'<p>Ao finalizar seu primeiro treino, as séries ficam salvas aqui neste navegador.</p>')}
 const run=()=>s.r[s.m]
-function start(){if(review())return;let {ids,sets,reps}=program(s.m);if(s.custom)delete s.custom[slot(s.m)];s.r[s.m]={ids,variant:s.variant||0,end:0,rows:ids.map(()=>Array.from({length:sets},()=>({n:reps,k:0,ok:false})))};render()}
+function start(){if(review()||run())return;
+ if(s.r[1-s.m])return pop('Treino em andamento','<p>Você tem uma sessão aberta em '+names[1-s.m]+'. Finalize ou descarte essa sessão antes de iniciar outra.</p><button class="on full" onclick="s.m=1-s.m;$(\'modal\').close();render()">Retomar sessão</button>');
+ let {ids,sets,reps}=program(s.m);if(s.custom)delete s.custom[slot(s.m)];s.r[s.m]={ids,variant:s.variant||0,end:0,rows:ids.map(()=>Array.from({length:sets},()=>({n:reps,k:0,ok:false})))};render()}
 function toggle(j,h){let r=run(),x=r.rows[j][h];x.ok=!x.ok;r.end=x.ok?Date.now()+s.rest*1000:0;render()}
-function finish(){s.log.unshift({...run(),m:s.m,date:Date.now()});s.variant=1-(run().variant||0);s.r[s.m]=null;render();scrollTo(0,0);historyView()}
+function finish(){if(!run()?.rows.some(row=>row.some(x=>x.ok)))return;s.log.unshift({...run(),m:s.m,date:Date.now()});s.variant=((run().variant||0)+1)%cycle.length;s.r[s.m]=null;render();scrollTo(0,0);historyView()}
 function tick(){if(!run()||!$('clock'))return;let n=Math.ceil((run().end-Date.now())/1000);$('clock').innerHTML=n>0?'Descanso '+n+' s <button onclick="run().end=0;save();tick()">Pular</button>':'Intervalo'}
 setInterval(tick,500)
 function render(){
 const singlePlace=[0,1].includes(s.profile?.place)
-if(singlePlace)s.m=s.profile.place
+if(singlePlace)s.m=s.r[1-s.profile.place]?1-s.profile.place:s.profile.place
 save();let m=s.m,r=run(),cfg=program(m),p=r&&!review()?(r.ids||plans[m]):cfg.ids,total=r?r.rows.flat().length:p.length*cfg.sets,count=r?r.rows.flat().filter(x=>x.ok).length:0
 document.body.className=m?'house':'';if(review()){r=null;total=p.length*cfg.sets}
 $('app').innerHTML=`${intro()}${singlePlace?`<h2>${names[m]}</h2>`:`<nav aria-label="Local de treino">${names.map((n,i)=>`<button class="${i===m?'on':''}" onclick="s.m=${i};render()">${n}</button>`).join('')}</nav>`}
-${r?'':`<nav aria-label="Ficha">${['A','B'].map((v,i)=>`<button aria-pressed="${(s.variant||0)===i}" class="${(s.variant||0)===i?'on':''}" onclick="s.variant=${i};render()">Ficha ${v}</button>`).join('')}</nav><p>As fichas se alternam após cada treino salvo. Você também pode escolher acima.</p>`}
-${r?`<aside class="row"><b>${count}/${total} séries</b><span id="clock"></span><select aria-label="Intervalo" onchange="s.rest=+this.value;save()">${[0,30,45,60,90,120].map(n=>'<option '+(s.rest===n?'selected':'')+' value="'+n+'">'+n+' s</option>').join('')}</select></aside><p>Edite as repetições e marque cada série com ✓. ${p.some(i=>[1,2,6,7].includes(i))?'Para halteres, informe o peso de cada um.':''}</p>`:`<article><svg viewBox="0 0 300 210" fill="none" stroke="currentColor"><g opacity=".3">${Array.from({length:12},(_,i)=>'<circle cx="150" cy="105" r="'+(63+9*i)+'"/>').join('')}</g>${m?'<path stroke-width="13" stroke-linejoin="round" d="M65 101L150 30L235 101M86 84V177H214V84"/>':''}<g transform="translate(150 ${m?121:105}) rotate(${m?0:-32}) scale(${m?.52:1})" fill="currentColor"><rect x="-121" y="-9" width="242" height="18" rx="6"/>${[-1,1].map(a=>'<g transform="scale('+a+' 1)"><rect x="52" y="-66" width="29" height="132" rx="8"/><rect x="87" y="-46" width="21" height="92" rx="7"/></g>').join('')}</g></svg><div><small>FICHA ${s.variant?'B':'A'} / ${m?'CASA':'ACADEMIA'}</small><h1>Minha ficha</h1><p>${p.length} exercícios · ${total} séries<br>${p.some(x=>[1,2,6,7].includes(x))?(p.includes(0)?'Máquina e halteres':'Halteres'):p.includes(0)?'Máquina':'Sem equipamento'}</p>${review()?'':'<button class="on" onclick="start()">▶ Iniciar treino</button>'}</div></article>`}
+${r?`<p>Em andamento · Ficha ${cycle[r.variant||0]}</p>`:""}
+${r?`<aside class="row"><b>${count}/${total} séries</b><span id="clock"></span><select aria-label="Intervalo" onchange="s.rest=+this.value;save()">${[0,30,45,60,90,120].map(n=>'<option '+(s.rest===n?'selected':'')+' value="'+n+'">'+n+' s</option>').join('')}</select></aside><p>Edite as repetições e marque cada série com ✓. ${p.some(i=>[1,2,6,7].includes(i))?'Para halteres, informe o peso de cada um.':''}</p>`:`<article><svg viewBox="0 0 300 210" fill="none" stroke="currentColor"><g opacity=".3">${Array.from({length:12},(_,i)=>'<circle cx="150" cy="105" r="'+(63+9*i)+'"/>').join('')}</g>${m?'<path stroke-width="13" stroke-linejoin="round" d="M65 101L150 30L235 101M86 84V177H214V84"/>':''}<g transform="translate(150 ${m?121:105}) rotate(${m?0:-32}) scale(${m?.52:1})" fill="currentColor"><rect x="-121" y="-9" width="242" height="18" rx="6"/>${[-1,1].map(a=>'<g transform="scale('+a+' 1)"><rect x="52" y="-66" width="29" height="132" rx="8"/><rect x="87" y="-46" width="21" height="92" rx="7"/></g>').join('')}</g></svg><div><small>FICHA ${cycle[s.variant||0]} / ${m?'CASA':'ACADEMIA'}</small><h1>Próximo treino</h1><p>${p.length} exercícios · ${total} séries<br>${p.some(x=>[1,2,6,7].includes(x))?(p.includes(0)?'Máquina e halteres':'Halteres'):p.includes(0)?'Máquina':'Sem equipamento'}</p>${review()?'':'<button class="on" onclick="start()">▶ Iniciar treino</button>'}</div></article><p>Sequência automática A → B → C → A. Ao finalizar e salvar este treino, você passa para a ficha ${cycle[((s.variant||0)+1)%3]}.</p>`}
 <h2>Exercícios</h2>${p.map((i,j)=>`<section><div class="row"><div><small>0${j+1} &nbsp; / &nbsp; ${data[i][1]}</small><br><b>${data[i][0]}</b>${r?'':`<p>${cfg.sets} ${cfg.sets===1?'série':'séries'} de ${cfg.reps} repetições</p>`}</div><button class="guide" onclick="guide(${i})">▶ Como fazer</button></div>${review()?'':'<button class="full" onclick="chooseSwap('+j+')">⇄ Trocar exercício</button>'}${r?r.rows[j].map((x,h)=>`<div class="set"><p>${h+1}ª</p>${['n','k'].map(k=>[3,4,5,8].includes(i)&&k==='k'?'<span></span>':`<label>${k==='n'?'Repetições':'Carga (kg)'}<input type="number" min="${k==='n'?1:0}" step="${k==='n'?1:'any'}" value="${x[k]}" ${x.ok?'disabled':''} oninput="if(this.value&&this.validity.valid){run().rows[${j}][${h}].${k}=+this.value;save()}" onchange="this.value=run().rows[${j}][${h}].${k}"></label>`).join('')}<button aria-label="Série ${h+1}" aria-pressed="${x.ok}" class="${x.ok?'on':''}" onclick="toggle(${j},${h})">✓</button></div>`).join(''):''}</section>`).join('')}
-${r?`<button class="full on" ${count?'':'disabled'} onclick="if(${count===total}||confirm('Salvar apenas as séries marcadas?'))finish()">Finalizar treino · ${count}/${total}</button><button class="full" onclick="if(confirm('Descartar esta sessão?')){s.r[s.m]=null;render()}">Descartar sessão</button>`:''}<p>Fichas de exemplo do Treino Easy para adultos, sem revisão individual. A biblioteca é limitada, especialmente para costas sem equipamento. A duração é aproximada. Ajuste as séries e repetições com um profissional. Dados salvos neste navegador.</p><details><summary>Biblioteca e fontes</summary><p>As fichas são próprias. Consulte as demonstrações da Mayo Clinic em cada exercício e as <a style="display:inline;background:none;color:var(--a);padding:0" href="https://acsm.org/resistance-training-guidelines-update-2026/" target="_blank" rel="noopener">diretrizes gerais do ACSM</a>.</p>${data.map((x,i)=>`<button class="full" onclick="guide(${i})">${x[0]} ↗</button>`).join('')}</details>`
+${r?`<button class="full on" ${count?'':'disabled'} onclick="if(${count===total}||confirm('Salvar apenas as séries marcadas?'))finish()">Finalizar treino · ${count}/${total}</button><button class="full" onclick="if(confirm('Descartar esta sessão?')){s.r[s.m]=null;render()}">Descartar sessão</button>`:''}<p>Fichas de exemplo do Treino Easy para adultos, sem revisão individual. As fichas repetem grupos musculares. Combine os intervalos de recuperação com um profissional. A biblioteca é limitada, especialmente para costas sem equipamento. A duração é aproximada. Ajuste as séries e repetições com um profissional. Dados salvos neste navegador.</p><details><summary>Biblioteca e fontes</summary><p>As fichas são próprias. Consulte as demonstrações da Mayo Clinic em cada exercício e as <a style="display:inline;background:none;color:var(--a);padding:0" href="https://acsm.org/resistance-training-guidelines-update-2026/" target="_blank" rel="noopener">diretrizes gerais do ACSM</a>.</p>${data.map((x,i)=>`<button class="full" onclick="guide(${i})">${x[0]} ↗</button>`).join('')}</details>`
 tick()}
 if(s.profile||s.r.some(Boolean))render();else questions()
 </script><style>
