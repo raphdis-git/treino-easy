@@ -183,10 +183,26 @@ const gymCue=[
 'Ajuste o encosto e o rolo acima dos calcanhares. Alinhe os joelhos ao eixo do aparelho.',
 'Deite de costas com os pés no chão e os joelhos flexionados.'
 ]
+function photoPair(id,name){
+ if(id==='Kettlebell_Overhead_Triceps_Extension')return '<p>Sem fotos na fonte original.</p>'
+ const base='https://raw.githubusercontent.com/yuhonas/free-exercise-db/a304abf2afcf2d2e89db658431f2a1ae52b5ebf1/exercises/'+encodeURIComponent(id)+'/'
+ return '<div class="pair">'+['Início','Execução'].map((label,k)=>`<button type="button" onclick="zoomMove(this)" aria-pressed="false"><img loading="lazy" referrerpolicy="no-referrer" src="${base+k}.jpg" alt="${esc(name)} · ${label}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span hidden>Foto indisponível</span>${label}</button>`).join('')+'</div><p class="credit">Toque para ampliar · Fotos do Free Exercise DB</p>'
+}
+function zoomMove(button){
+ const large=button.getAttribute('aria-pressed')!=='true'
+ button.setAttribute('aria-pressed',large)
+ for(const el of button.parentElement.children)if(el!==button)el.hidden=large
+ button.parentElement.nextElementSibling.textContent=(large?'Toque para comparar':'Toque para ampliar')+' · Fotos do Free Exercise DB'
+}
+function showPair(details,i){
+ if(!details.open||details.querySelector('.pair'))return
+ const [name,id]=catalog[i]
+ details.querySelector('.photoSlot').innerHTML=photoPair(id,name)
+}
 function catalogGuide(i){
  const [name,id,m,e,l,t]=gymItems[i-9]
  const base='https://github.com/yuhonas/free-exercise-db/blob/a304abf2afcf2d2e89db658431f2a1ae52b5ebf1/exercises/'+encodeURIComponent(id)
- pop(name,'<p>'+labels[m]+' · '+labels[e]+' · '+labels[l]+'</p><ol><li>'+gymCue[i-9]+'</li><li>'+tips[t]+'</li></ol><p>Fotos externas do Free Exercise DB. O modelo das fotos pode variar.</p><div class="row"><a class="full" target="_blank" rel="noopener" href="'+base+'/0.jpg">Início ↗</a><a class="full" target="_blank" rel="noopener" href="'+base+'/1.jpg">Execução ↗</a></div>')
+ pop(name,'<p>'+labels[m]+' · '+labels[e]+' · '+labels[l]+'</p>'+photoPair(id,name)+'<ol><li>'+gymCue[i-9]+'</li><li>'+tips[t]+'</li></ol><p>As fotos da biblioteca não variam com o perfil.</p><a class="src" target="_blank" rel="noopener" href="'+base+'.json">Fonte e instruções em inglês ↗</a>');$('modal').scrollTop=0
 }
 function gymPlan(f,v){
  const advanced=f.level>=2, strength=f.goal===1, mass=f.goal===2
@@ -234,8 +250,8 @@ function listMoves(limit=20){
  $('hits').textContent=results.length?results.length+' de '+catalog.length+' exercícios':'Nenhum resultado. Altere os filtros ou a busca.'
  $('moves').innerHTML=results.slice(0,limit).map(i=>{
  const [name,id,m,e,l,t]=catalog[i],star=!!s.favs?.includes(id)
- return `<div class="row move"><details><summary><b>${name}</b><br><span>${labels[m]} · ${labels[e]} · ${labels[l]}</span></summary>
- <p>Orientação geral · ${tips[t]}</p><a class="src" href="https://github.com/yuhonas/free-exercise-db/blob/a304abf2afcf2d2e89db658431f2a1ae52b5ebf1/exercises/${encodeURIComponent(id)}.json" target="_blank" rel="noopener">Registro original em inglês ↗</a></details>
+ return `<div class="row move"><details ontoggle="showPair(this,${i})"><summary><b>${name}</b><br><span>${labels[m]} · ${labels[e]} · ${labels[l]}</span></summary>
+ <div class="photoSlot"></div><p>Orientação geral · ${tips[t]}</p><a class="src" href="https://github.com/yuhonas/free-exercise-db/blob/a304abf2afcf2d2e89db658431f2a1ae52b5ebf1/exercises/${encodeURIComponent(id)}.json" target="_blank" rel="noopener">Registro original em inglês ↗</a></details>
  <button aria-label="Favorito: ${name}" aria-pressed="${star}" onclick="favorite(${i},this)">${star?'★':'☆'}</button></div>`
  }).join('')+(results.length>limit?'<button class="full" onclick="listMoves('+(limit+20)+')">Ver mais exercícios</button>':'')
 }
@@ -263,7 +279,7 @@ if(s.profile||s.r.some(Boolean))render();else questions()
 </script><style>
 #modal{max-height:94dvh;overflow:auto;width:min(600px,96%);padding:16px}
 #modal ol{padding-left:23px;font-size:15px}
-#poses{display:flex;gap:6px;margin:13px 0 8px}
+.pair{display:flex;gap:7px;margin:12px 0 0}.pair button{flex:1;min-width:0;padding:0 0 9px;overflow:hidden;color:var(--a)}.pair img:not([hidden]){display:block;width:100%;height:auto;max-height:44vh;object-fit:contain;background:white;margin-bottom:8px}.pair span:not([hidden]){display:block;padding:14px 2px}.credit{text-align:center;font-size:12px;margin:7px 0 12px}.move details{min-width:0}.move:has(details[open]){flex-wrap:wrap}.move details[open]{flex-basis:100%}#poses{display:flex;gap:6px;margin:13px 0 8px}
 #poses button{flex:1;padding:0 0 7px;overflow:hidden;color:var(--a)}
 #poses span{display:block;margin-bottom:6px;background-repeat:no-repeat}
 #poses button[hidden]{display:none}
