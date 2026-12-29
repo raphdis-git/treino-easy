@@ -1,0 +1,38 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Movimento • Treino Easy</title>
+<style>
+*{box-sizing:border-box}body{background:#0e1013;color:#fafafa;font:16px system-ui;margin:0;display:grid;place-items:center;min-height:100svh;--lime:#c4fa36}main{width:min(100%,490px);padding:18px 20px}header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}strong{font:italic 900 23px Arial;letter-spacing:-1px}em,small{color:var(--lime)}small{font-weight:750;font-size:11px;letter-spacing:1.5px}h1{letter-spacing:-1px;font-size:30px;margin:18px 0 12px}article{border-radius:22px;background:#16191e;overflow:hidden;border:1px solid #2c3139}#view{width:min(100%,48svh);aspect-ratio:1;margin:auto;overflow:hidden;position:relative}img{width:400%;max-width:none;position:absolute;will-change:transform}footer{padding:15px 16px 4px;color:var(--lime);font-weight:650}span{color:#a1acb8;font-size:13px;font-variant-numeric:tabular-nums}input{accent-color:var(--lime);width:calc(100% - 28px);height:24px;margin:4px 14px}nav{padding:4px 14px 16px}button{border:none;cursor:pointer;background:#2c323a;color:white;font:600 14px system-ui;border-radius:12px;min-height:44px;flex:1}button:first-child{flex:1.5}button:first-child,button[aria-pressed=true]{background:var(--lime);color:#101316}p{font-size:13px;color:#adb6c3;margin-bottom:0}body:has(article:fullscreen) #view{width:min(100vw,76svh)}article:fullscreen{display:flex;flex-direction:column;justify-content:center}
+body{min-height:0;display:block}main{padding:0;margin:auto;width:min(100%,400px)}#view{width:100%}nav{padding-inline:6px;gap:4px}button{font-size:13px}#view{display:grid;place-items:center}#view:has(img[hidden])::before{content:"Carregando…"}#view.failed:before{content:"Não foi possível carregar. Tente novamente."!important;padding:18px}</style>
+<main>
+<article><div id="view"><img alt="Demonstração do movimento" hidden></div>
+<footer><b>Subida</b><span></span></footer><input aria-label="Posição na repetição" type="range" min="0" max="30" step="1" value="0"><nav><button id="play">Pausar</button><button id="slow" aria-pressed="false">0,5×</button><button id="full">Ampliar</button></nav></article></main>
+<script>
+const $=x=>document.querySelector(x),sprite=$('img'),slider=$('input'),play=$('#play'),slow=$('#slow'),full=$('#full')
+const [id,model]=location.hash.slice(1).split('-')
+const offset=model==='F'?8:0
+const original=id==='18'&&model==='M'
+const frames=({33:[0,1,2,3,4,5],3:[0,1,2,3,5,4],5:[0,1,2,3,4],6:[0,1,2,3,4,5],4:[0,1,2,3,5,4],16:[0,1,2,3,4,5],26:[0,1,2,3,4]})[id]||Array.from({length:original?16:8},(_,i)=>i)
+sprite.src='motion/'+Number(id)+(original?'m':'')+'.jpg'
+let position=0,running=!matchMedia('(prefers-reduced-motion: reduce)').matches,rate=1,last=0,prev=-1
+function show(){
+ const n=Math.round(position),step=Math.min(n,30-n),k=offset+frames[Math.round(step*(frames.length-1)/15)]
+ if(prev!==n){
+ sprite.style.transform='translate('+(-25*(k%4))+'%,'+(-25*Math.floor(k/4))+'%)'
+ $('b').textContent=step===0?'Início':step===15?'Transição':n<15?'Execução':'Retorno'
+ $('span').textContent=(n/10).toFixed(1).replace('.',',')+' / 3,0 s'
+ slider.value=n;prev=n
+ }
+ play.textContent=running?'Ⅱ Pausar':'▶ Reproduzir'
+}
+function loop(time){
+ if(running&&last)position=(position+Math.min(130,time-last)*rate/100)%30
+ last=time;show();requestAnimationFrame(loop)
+}
+play.onclick=()=>{running=!running;show()}
+slow.onclick=()=>{rate=rate===1?.5:1;slow.setAttribute('aria-pressed',rate===.5);slow.textContent=rate===1?'0,5×':'1×'}
+slider.oninput=()=>{running=false;position=+slider.value;show()}
+if(!document.fullscreenEnabled)full.hidden=true
+full.onclick=()=>document.fullscreenElement?document.exitFullscreen():$('article').requestFullscreen()
+document.onfullscreenchange=()=>full.textContent=document.fullscreenElement?'Voltar':'Ampliar'
+show();sprite.decode().then(()=>{sprite.hidden=false;requestAnimationFrame(loop)}).catch(()=>{$('#view').className='failed';$('nav').hidden=true;slider.hidden=true})
+</script></html>
+
